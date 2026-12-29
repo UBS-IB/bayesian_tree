@@ -1,7 +1,7 @@
 from unittest import TestCase
 
 import numpy as np
-from numpy.testing import assert_array_equal
+from numpy.testing import assert_array_equal, assert_array_almost_equal
 from sklearn.metrics import mean_squared_error
 
 from bayesian_decision_tree.regression import PerpendicularRegressionTree
@@ -140,6 +140,23 @@ class RegressionTreeTest(TestCase):
 
                 for data_matrix_transform2 in data_matrix_transforms:
                     assert_array_equal(model.predict(data_matrix_transform2([[0.0, 0.5], [0.49, 0.5], [0.51, 0.5], [1.0, 0.5]])), expected)
+
+    def test_posterior_with_fractional_delta(self):
+        prior = np.array([0.0, 1.0, 0.5, 0.5])
+        y = np.array([1.0, 3.0])
+
+        for model in create_regression_trees(prior, 0.5):
+            # delta=0.5 turns the 2 data points into 1 effective observation with mean 2
+            mu, kappa, alpha, beta = model._compute_posterior(y, prior, delta=0.5)
+            self.assertAlmostEqual(mu, 1.0)
+            self.assertAlmostEqual(kappa, 2.0)
+            self.assertAlmostEqual(alpha, 1.0)
+            self.assertAlmostEqual(beta, 2.0)
+
+            # using every data point twice with half the weight must not change the posterior
+            assert_array_almost_equal(
+                model._compute_posterior(np.repeat(y, 2), prior, delta=0.5),
+                model._compute_posterior(y, prior, delta=1))
 
     def test_decreasing_mse_for_increased_partition_prior(self):
         for data_matrix_transform in data_matrix_transforms:
