@@ -330,6 +330,47 @@ class ClassificationTreeTest(TestCase):
                             [[0.0, 0.5], [0.4, 0.5], [0.6, 0.5], [1.4, 0.5], [1.6, 0.5], [100, 0.5]])
                         ), expected_paths)
 
+    def test_prediction_paths_deep_tree(self):
+        x = np.arange(30.0)
+        X = np.array([x, np.zeros(30)]).T
+        for y, queries, steps in [
+            # tree growing towards larger values
+            (
+                np.repeat([0, 1, 0, 1], [12, 9, 6, 3]),
+                [0, 12, 21, 27],
+                [
+                    [(11.5, False)],
+                    [(11.5, True), (20.5, False)],
+                    [(11.5, True), (20.5, True), (26.5, False)],
+                    [(11.5, True), (20.5, True), (26.5, True)],
+                ],
+            ),
+            # tree growing towards smaller values
+            (
+                np.repeat([1, 0, 1, 0], [3, 6, 9, 12]),
+                [20, 10, 5, 0],
+                [
+                    [(17.5, True)],
+                    [(17.5, False), (8.5, True)],
+                    [(17.5, False), (8.5, False), (2.5, True)],
+                    [(17.5, False), (8.5, False), (2.5, False)],
+                ],
+            ),
+        ]:
+            X_query = np.array([[q, 0.0] for q in queries])
+            expected_paths = [[(0, 'x0', value, side) for value, side in path] for path in steps]
+
+            model = PerpendicularClassificationTree(0.9, np.array([1, 1]))
+            model.fit(X, y)
+            self.assertEqual(model.get_depth(), 3)
+
+            # the path of a sample must not depend on the other samples in the query
+            for i in range(len(queries)):
+                self.assertEqual(model.prediction_paths(X_query[i:i+1]), [expected_paths[i]])
+
+            for data_matrix_transform in data_matrix_transforms:
+                self.assertEqual(model.prediction_paths(data_matrix_transform(X_query)), expected_paths)
+
     def test_prune(self):
         for model_no_prune, model_prune in zip(
                 create_classification_trees(np.array([10, 10]), 0.9, prune=False),
